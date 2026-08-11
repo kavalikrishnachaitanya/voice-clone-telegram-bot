@@ -61,17 +61,24 @@ def run_rvc_voice_conversion(input_audio_path: str, output_audio_path: str) -> s
     logging.info(f"Spawning inference worker: {input_audio_path} -> {output_audio_path}")
 
     env = os.environ.copy()
-    env["OMP_NUM_THREADS"] = "1"
-    env["MKL_NUM_THREADS"] = "1"
-    env["OPENBLAS_NUM_THREADS"] = "1"
+    num_threads = os.getenv("NUM_THREADS", "2")
+    env["OMP_NUM_THREADS"] = num_threads
+    env["MKL_NUM_THREADS"] = num_threads
+    env["OPENBLAS_NUM_THREADS"] = num_threads
+    env["NUM_THREADS"] = num_threads
+    env["F0_METHOD"] = os.getenv("F0_METHOD", "rmvpe")
 
-    result = subprocess.run(
-        [PYTHON_EXECUTABLE, WORKER_SCRIPT, input_audio_path, output_audio_path],
-        capture_output=True,
-        text=True,
-        timeout=300,
-        env=env,
-    )
+    try:
+        result = subprocess.run(
+            [PYTHON_EXECUTABLE, WORKER_SCRIPT, input_audio_path, output_audio_path],
+            capture_output=True,
+            text=True,
+            timeout=600,
+            env=env,
+        )
+    except subprocess.TimeoutExpired:
+        logging.error(f"Inference worker timed out after 600 seconds: {input_audio_path}")
+        raise RuntimeError("Voice conversion timed out (took longer than 10 minutes). Please try a shorter voice note.")
 
     if result.stdout:
         for line in result.stdout.strip().splitlines():

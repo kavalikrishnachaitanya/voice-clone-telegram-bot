@@ -57,23 +57,31 @@ if hasattr(torch.backends, "mps"):
     torch.backends.mps.is_available = lambda: False
     torch.backends.mps.is_built = lambda: False
 
-# Limit PyTorch CPU thread allocation to prevent memory overhead on low-RAM VPS
-torch.set_num_threads(1)
-torch.set_num_interop_threads(1)
-
-# ── Main inference logic ─────────────────────────────────────────────────────
 import os
 import gc
 
-# Force single thread for linear algebra libs to save memory
-os.environ["OMP_NUM_THREADS"] = "1"
-os.environ["MKL_NUM_THREADS"] = "1"
-os.environ["OPENBLAS_NUM_THREADS"] = "1"
+try:
+    from dotenv import load_dotenv  # type: ignore
+    load_dotenv()
+except Exception:
+    pass
+
+# CPU Thread tuning for inference
+NUM_THREADS = os.getenv("NUM_THREADS", "2")
+os.environ["OMP_NUM_THREADS"] = NUM_THREADS
+os.environ["MKL_NUM_THREADS"] = NUM_THREADS
+os.environ["OPENBLAS_NUM_THREADS"] = NUM_THREADS
+
+try:
+    threads = int(NUM_THREADS)
+    torch.set_num_threads(threads)
+    torch.set_num_interop_threads(threads)
+except Exception:
+    pass
 
 MODELS_DIR = "models"
 MODEL_PATH = os.path.join(MODELS_DIR, "father_voice.pth")
 INDEX_PATH = os.path.join(MODELS_DIR, "father_voice.index")
-
 
 
 def main():
@@ -104,15 +112,23 @@ def main():
         index_path = INDEX_PATH if os.path.exists(INDEX_PATH) else ""
         engine.load_model(MODEL_PATH, index_path=index_path)
 
-        # Set parameters aligned with convert.py
+        # Strictly use rmvpe as requested by user (or configurable via .env F0_METHOD)
+        f0_method = os.getenv("F0_METHOD", "rmvpe")
+        f0up_key = int(os.getenv("F0_UP_KEY", "0"))
+        index_rate = float(os.getenv("INDEX_RATE", "0.75"))
+        protect = float(os.getenv("PROTECT", "0.12"))
+
+        print(f"[worker] Using f0method: {f0_method}, f0up_key: {f0up_key}, index_rate: {index_rate}, protect: {protect}", flush=True)
+
         engine.set_params(
-            f0method="rmvpe",
-            f0up_key=0,
-            index_rate=0.75,
-            protect=0.12
+            f0method=f0_method,
+            f0up_key=f0up_key,
+            index_rate=index_rate,
+            protect=protect
         )
 
         print(f"[worker] Running inference: {input_path} -> {output_path}", flush=True)
+        engine.infer_file(input_path=input_path, output_path=output_path)
         engine.infer_file(input_path=input_path, output_path=output_path)
 
     gc.collect()
