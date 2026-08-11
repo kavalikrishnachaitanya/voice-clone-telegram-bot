@@ -147,9 +147,41 @@ Once started, open Telegram, search for your bot, and:
 
 ---
 
+## ⚡ Oracle 1GB RAM VM / Low-RAM Deployment Guide
+
+When running PyTorch and RVC models on a 1GB RAM VM (like Oracle Cloud Free Tier), PyTorch memory spikes during model loading (`hubert_base.pt` & RVC weights) can trigger Linux's **OOM Killer** (`exit code -9`).
+
+### 1. Enable Swap Space (Required for 1GB RAM)
+By default, Oracle Ubuntu VMs have **0 MB swap**. You **must** create a swap file (2GB–4GB recommended):
+
+```bash
+# 1. Create a 4GB swap file
+sudo fallocate -l 4G /swapfile
+sudo chmod 600 /swapfile
+sudo mkswap /swapfile
+sudo swapon /swapfile
+
+# 2. Make swap permanent across reboots
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+
+# 3. Set optimal swappiness
+sudo sysctl vm.swappiness=60
+echo 'vm.swappiness=60' | sudo tee -a /etc/sysctl.conf
+```
+
+Verify swap is active with `free -h` or `swapon --show`.
+
+### 2. Code Memory Optimizations
+The repository automatically applies the following memory optimizations:
+* **PyTorch CPU thread limiting:** Limits PyTorch / BLAS to 1 thread (`OMP_NUM_THREADS=1`) to prevent excessive thread memory overhead.
+* **No-grad context & Garbage Collection:** Wraps inference in `torch.no_grad()` and triggers `gc.collect()` before/after model loading.
+
+---
+
 ## 📜 License & Notes
 
 * **License:** This project is licensed under the [MIT License](LICENSE) - see the [LICENSE](LICENSE) file for details.
 * **Privacy:** Ensure sensitive audio files, model weights, and `.env` credentials are excluded via `.gitignore`.
 * **RVC Models:** Voice models are not included in this repository due to file size restrictions and privacy considerations.
+
 

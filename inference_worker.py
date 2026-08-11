@@ -52,17 +52,28 @@ def _patched_torch_load(*args, **kwargs):
 
 torch.load = _patched_torch_load
 
-# ── Patch 3: Hide Apple Silicon GPU to prevent segfaults ────────────────────
+# ── Patch 3: Hide Apple Silicon GPU to prevent segfaults & Limit CPU Threads ─
 if hasattr(torch.backends, "mps"):
     torch.backends.mps.is_available = lambda: False
     torch.backends.mps.is_built = lambda: False
 
+# Limit PyTorch CPU thread allocation to prevent memory overhead on low-RAM VPS
+torch.set_num_threads(1)
+torch.set_num_interop_threads(1)
+
 # ── Main inference logic ─────────────────────────────────────────────────────
 import os
+import gc
+
+# Force single thread for linear algebra libs to save memory
+os.environ["OMP_NUM_THREADS"] = "1"
+os.environ["MKL_NUM_THREADS"] = "1"
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
 
 MODELS_DIR = "models"
 MODEL_PATH = os.path.join(MODELS_DIR, "father_voice.pth")
 INDEX_PATH = os.path.join(MODELS_DIR, "father_voice.index")
+
 
 
 def main():
@@ -85,21 +96,26 @@ def main():
     from rvc_python.infer import RVCInference
 
     print(f"[worker] Loading model: {MODEL_PATH}", flush=True)
-    engine = RVCInference(device="cpu")
+    gc.collect()
 
-    index_path = INDEX_PATH if os.path.exists(INDEX_PATH) else ""
-    engine.load_model(MODEL_PATH, index_path=index_path)
+    with torch.no_grad():
+        engine = RVCInference(device="cpu")
 
-    # Set parameters aligned with convert.py
-    engine.set_params(
-        f0method="rmvpe",
-        f0up_key=0,
-        index_rate=0.75,
-        protect=0.12
-    )
+        index_path = INDEX_PATH if os.path.exists(INDEX_PATH) else ""
+        engine.load_model(MODEL_PATH, index_path=index_path)
 
-    print(f"[worker] Running inference: {input_path} -> {output_path}", flush=True)
-    engine.infer_file(input_path=input_path, output_path=output_path)
+        # Set parameters aligned with convert.py
+        engine.set_params(
+            f0method="rmvpe",
+            f0up_key=0,
+            index_rate=0.75,
+            protect=0.12
+        )
+
+        print(f"[worker] Running inference: {input_path} -> {output_path}", flush=True)
+        engine.infer_file(input_path=input_path, output_path=output_path)
+
+    gc.collect()
 
     if os.path.exists(output_path) and os.path.getsize(output_path) > 0:
         print(f"[worker] Success: {output_path}", flush=True)

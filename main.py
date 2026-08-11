@@ -60,11 +60,17 @@ def run_rvc_voice_conversion(input_audio_path: str, output_audio_path: str) -> s
     """
     logging.info(f"Spawning inference worker: {input_audio_path} -> {output_audio_path}")
 
+    env = os.environ.copy()
+    env["OMP_NUM_THREADS"] = "1"
+    env["MKL_NUM_THREADS"] = "1"
+    env["OPENBLAS_NUM_THREADS"] = "1"
+
     result = subprocess.run(
         [PYTHON_EXECUTABLE, WORKER_SCRIPT, input_audio_path, output_audio_path],
         capture_output=True,
         text=True,
         timeout=300,
+        env=env,
     )
 
     if result.stdout:
