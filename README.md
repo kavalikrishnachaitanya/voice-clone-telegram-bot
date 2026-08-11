@@ -149,5 +149,7 @@ Once started, open Telegram, search for your bot, and:
 
 ## 📜 License & Notes
 
+* **License:** This project is licensed under the [MIT License](LICENSE) - see the [LICENSE](LICENSE) file for details.
 * **Privacy:** Ensure sensitive audio files, model weights, and `.env` credentials are excluded via `.gitignore`.
 * **RVC Models:** Voice models are not included in this repository due to file size restrictions and privacy considerations.
+
