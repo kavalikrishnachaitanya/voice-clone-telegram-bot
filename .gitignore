@@ -1,0 +1,23 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv/
+
+# Environments and Secrets
+.env
+
+/dataset/
+/dataset_main/
+/previous_models/
+merged.wav
+models/father_voice.pth
+models/father_voice.index
+convert.py
+uv.lock
+.DS_Store
